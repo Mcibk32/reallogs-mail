@@ -4,6 +4,11 @@ import { updateMailActivityByReference } from "@/lib/activity";
 
 export const runtime = "nodejs";
 
+// ZeptoMail checks endpoint reachability before saving the webhook.
+export async function GET() {
+  return NextResponse.json({ ok: true, service: "mail-events" }, { status: 200 });
+}
+
 function validSignature(raw: string, header: string | null, key: string) {
   if (!header) return false;
   const parts: Record<string, string> = {};
@@ -29,14 +34,17 @@ export async function POST(request: NextRequest) {
   if (!validSignature(raw, request.headers.get("producer-signature"), key)) return NextResponse.json({ error: "Invalid webhook signature." }, { status: 401 });
 
   try {
-    const payload = JSON.parse(raw);
+    // Zoho CPaaS posts a form field named data containing URL-encoded JSON.
+    const form = new URLSearchParams(raw);
+    const encodedData = form.get("data");
+    const payload = encodedData ? JSON.parse(encodedData) : JSON.parse(raw);
     const names = Array.isArray(payload?.event_name) ? payload.event_name : [payload?.event_name];
     const messages = Array.isArray(payload?.event_message) ? payload.event_message : [payload?.event_message];
     let updated = 0;
     for (const message of messages) {
       const reference = String(message?.email_info?.client_reference || "");
       if (!reference) continue;
-      const eventName = String(names[0] || message?.event_data?.object || "").toLowerCase();
+      const eventName = String(message?.event_data?.object || message?.email_info?.object || names[0] || "").toLowerCase();
       const details = message?.event_data?.details;
       let patch: { status: "delivered" | "bounced" | "delayed" | "complaint"; detail?: string } | null = null;
       if (eventName.includes("delivered")) patch = { status: "delivered" };
