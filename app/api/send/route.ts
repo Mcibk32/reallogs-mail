@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   const senderName = typeof body?.senderName === "string" ? body.senderName.trim() : (process.env.ZEPTOMAIL_FROM_NAME || "RealLogs");
   const subject = typeof body?.subject === "string" ? body.subject.trim() : "";
   const content = typeof body?.content === "string" ? body.content.trim() : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254 || !subject || subject.length > 200 || !content || content.length > 50_000) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254 || !senderName || senderName.length > 100 || /[\r\n\x00-\x1f\x7f]/.test(senderName) || !subject || subject.length > 200 || !content || content.length > 50_000) {
     return NextResponse.json({ error: "Enter a valid recipient, subject, and message." }, { status: 400 });
   }
   const activityId = randomUUID();
