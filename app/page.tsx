@@ -13,7 +13,10 @@ export default function Home() {
 
   async function checkSession() {
     try {
-      const response = await fetch("/api/auth/session", { cache: "no-store" });
+      const response = await Promise.race([
+        fetch("/api/auth/session", { cache: "no-store" }),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("Session check timed out.")), 10000))
+      ]);
       const data = await response.json();
       setSession(data.authenticated ? "signed-in" : "signed-out");
     } catch { setSession("signed-out"); }
