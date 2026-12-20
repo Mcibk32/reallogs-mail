@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
   if (length > 60_000) return NextResponse.json({ error: "Message is too large." }, { status: 413 });
   const body = await request.json().catch(() => null);
   const to = typeof body?.to === "string" ? body.to.trim() : "";
+  const senderName = typeof body?.senderName === "string" ? body.senderName.trim() : (process.env.ZEPTOMAIL_FROM_NAME || "RealLogs");
   const subject = typeof body?.subject === "string" ? body.subject.trim() : "";
   const content = typeof body?.content === "string" ? body.content.trim() : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254 || !subject || subject.length > 200 || !content || content.length > 50_000) {
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
     const response = await fetch("https://api.zeptomail.com/v1.1/email", {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json", authorization: token.startsWith("Zoho-enczapikey") ? token : `Zoho-enczapikey ${token}` },
-      body: JSON.stringify({ from: { address: from, name: process.env.ZEPTOMAIL_FROM_NAME || "RealLogs" }, to: [{ email_address: { address: to } }], subject, textbody: content, client_reference: activityId }),
+      body: JSON.stringify({ from: { address: from, name: senderName }, to: [{ email_address: { address: to } }], subject, textbody: content, client_reference: activityId }),
       signal: AbortSignal.timeout(15_000)
     });
     if (!response.ok) {
