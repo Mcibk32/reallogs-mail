@@ -16,6 +16,12 @@ export type MailActivity = {
 
 const directory = process.env.MAIL_ACTIVITY_DIR || "/data";
 const filePath = path.join(directory, "mail-activity.json");
+let writeQueue: Promise<unknown> = Promise.resolve();
+function serialized<T>(operation: () => Promise<T>): Promise<T> {
+  const next = writeQueue.then(operation, operation);
+  writeQueue = next.then(() => undefined, () => undefined);
+  return next;
+}
 
 async function readAll(): Promise<MailActivity[]> {
   try {
@@ -40,29 +46,35 @@ export async function listMailActivity() {
 }
 
 export async function addMailActivity(item: Omit<MailActivity, "createdAt" | "updatedAt"> & { createdAt?: string }) {
-  const items = await readAll();
-  const now = new Date().toISOString();
-  const entry: MailActivity = { ...item, createdAt: item.createdAt || now, updatedAt: now };
-  items.unshift(entry);
-  await writeAll(items);
-  return entry;
+  return serialized(async () => {
+    const items = await readAll();
+    const now = new Date().toISOString();
+    const entry: MailActivity = { ...item, createdAt: item.createdAt || now, updatedAt: now };
+    items.unshift(entry);
+    await writeAll(items);
+    return entry;
+  });
 }
 
 export async function updateMailActivity(id: string, patch: Partial<Pick<MailActivity, "status" | "detail" | "providerReference">>) {
-  const items = await readAll();
-  const index = items.findIndex((item) => item.id === id);
-  if (index < 0) return false;
-  items[index] = { ...items[index], ...patch, updatedAt: new Date().toISOString() };
-  await writeAll(items);
-  return true;
+  return serialized(async () => {
+    const items = await readAll();
+    const index = items.findIndex((item) => item.id === id);
+    if (index < 0) return false;
+    items[index] = { ...items[index], ...patch, updatedAt: new Date().toISOString() };
+    await writeAll(items);
+    return true;
+  });
 }
 
 export async function updateMailActivityByReference(reference: string, patch: Partial<Pick<MailActivity, "status" | "detail" | "providerReference">>) {
   if (!reference) return false;
-  const items = await readAll();
-  const index = items.findIndex((item) => item.id === reference || item.providerReference === reference);
-  if (index < 0) return false;
-  items[index] = { ...items[index], ...patch, updatedAt: new Date().toISOString() };
-  await writeAll(items);
-  return true;
+  return serialized(async () => {
+    const items = await readAll();
+    const index = items.findIndex((item) => item.id === reference || item.providerReference === reference);
+    if (index < 0) return false;
+    items[index] = { ...items[index], ...patch, updatedAt: new Date().toISOString() };
+    await writeAll(items);
+    return true;
+  });
 }
