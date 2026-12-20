@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasSession, validOrigin } from "@/lib/auth";
+import { randomUUID } from "node:crypto";
+import { addMailActivity } from "@/lib/activity";
 export const runtime = "nodejs";
 
 const recentSends = new Map<string, number[]>();
@@ -28,11 +30,12 @@ export async function POST(request: NextRequest) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254 || !subject || subject.length > 200 || !content || content.length > 50_000) {
     return NextResponse.json({ error: "Enter a valid recipient, subject, and message." }, { status: 400 });
   }
+  const activityId = randomUUID();
   try {
     const response = await fetch("https://api.zeptomail.com/v1.1/email", {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json", authorization: token.startsWith("Zoho-enczapikey") ? token : `Zoho-enczapikey ${token}` },
-      body: JSON.stringify({ from: { address: from, name: process.env.ZEPTOMAIL_FROM_NAME || "RealLogs" }, to: [{ email_address: { address: to } }], subject, textbody: content }),
+      body: JSON.stringify({ from: { address: from, name: process.env.ZEPTOMAIL_FROM_NAME || "RealLogs" }, to: [{ email_address: { address: to } }], subject, textbody: content, client_reference: activityId }),
       signal: AbortSignal.timeout(15_000)
     });
     if (!response.ok) {
@@ -41,7 +44,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: response.status === 429 ? "The mail provider is temporarily rate limiting requests." : "ZeptoMail could not accept this message. Check sender verification and API configuration." }, { status: 502 });
     }
     const result = await response.json().catch(() => ({}));
-    return NextResponse.json({ ok: true, messageId: result?.data?.[0]?.message_id || result?.request_id || null });
+    const messageId = result?.data?.[0]?.message_id || result?.request_id || null;
+    let activitySaved = false;
+    try {
+      await addMailActivity({ id: activityId, recipient: to, subject, status: "sent", providerReference: messageId });
+      activitySaved = true;
+    } catch (storageError) {
+      console.error("Mail was accepted but activity could not be saved", storageError);
+    }
+    return NextResponse.json({ ok: true, messageId, activitySaved });
   } catch (error) {
     console.error("ZeptoMail request failed", error);
     return NextResponse.json({ error: "Could not reach the mail provider. Please try again." }, { status: 502 });
