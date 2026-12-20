@@ -6,10 +6,11 @@ export const runtime = "nodejs";
 
 function validSignature(raw: string, header: string | null, key: string) {
   if (!header) return false;
-  const parts = Object.fromEntries(header.split(";").map((part) => {
+  const parts: Record<string, string> = {};
+  for (const part of header.split(";")) {
     const separator = part.indexOf("=");
-    return separator < 0 ? ["", ""] : [part.slice(0, separator).trim(), part.slice(separator + 1).trim()];
-  }));
+    if (separator >= 0) parts[part.slice(0, separator).trim()] = part.slice(separator + 1).trim();
+  }
   if (parts["s-algorithm"] !== "HmacSHA256" || !parts.ts || !parts.s) return false;
   const timestamp = Number(parts.ts);
   if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) return false;
